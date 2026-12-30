@@ -13,19 +13,19 @@ Jika Python atau paket belum tersedia, ikuti bagian Instalasi. Aplikasi membaca 
 
 ## Bahan presentasi
 
-- **02_Pengiriman_Sayuran_Mudah_Dipahami.pptx** memuat sampul, 11 slide isi dan penutup. Buka dalam tampilan Slide Show PowerPoint desktop yang mendukung Morph dan objek 3D. Gunakan tombol bagian dan tombol putar pada slide. Perangkat lunak lain mungkin hanya menampilkan gambar diam.
-- **02_Pola_Pengiriman_Sayuran.ipynb** berisi tujuh bagian dan 20 langkah kode, masing-masing dengan tujuan, penjelasan kode dan catatan hasil. Di Jupyter, buka notebook dari folder proyek lalu pilih *Restart Kernel and Run All Cells*. Di Colab, unggah notebook dan pilih `Dataset/volume_usda.csv.gz` ketika diminta. CSV tidak perlu diekstrak.
+- **02_Pengiriman_Sayuran_Mudah_Dipahami.pptx** memuat sampul, 11 slide isi dan penutup. Buka dalam tampilan Slide Show PowerPoint desktop yang mendukung Morph dan objek 3D. Grafik di slide menampilkan seluruh aturan awal. Gunakan tab **Uji model** untuk menunjukkan hasil setelah penyaringan. Gunakan tombol bagian dan tombol putar pada slide. Perangkat lunak lain mungkin hanya menampilkan gambar diam.
+- **02_Pola_Pengiriman_Sayuran.ipynb** berisi tujuh bagian dan 25 langkah kode, masing-masing dengan tujuan, penjelasan kode dan catatan hasil. Di Jupyter, buka notebook dari folder proyek lalu pilih *Restart Kernel and Run All Cells*. Di Colab, unggah notebook dan pilih `Dataset/volume_usda.csv.gz` ketika diminta. CSV tidak perlu diekstrak.
 - **SUMBER_DATA.md** menjelaskan cakupan, kolom, satuan dan cara memperoleh data. Sampel 449.510 laporan dari 154 distrik memuat 239 komoditas buah dan sayur. Sebanyak 449.234 laporan positif membentuk 12.199 pengamatan mingguan dari 152 distrik. Pekan terakhir berakhir pada Selasa, 15 Desember 2026.
-- **streamlit_app.py** mengatur antarmuka. **engine.py** memuat pemrosesan data, K-Means, aturan pasangan dan uji waktu. **test_proyek.py** memeriksa konsistensi dengan notebook.
+- **streamlit_app.py** mengatur antarmuka. **engine.py** memuat pemrosesan data, K-Means, aturan pasangan dan uji waktu. **prioritas.py** menilai konsistensi aturan, **banding_klaster.py** membandingkan pemisahan kelompok, dan **evaluasi.py** menghasilkan tabel yang ditampilkan di aplikasi. **test_proyek.py** memeriksa model, aplikasi dan pemisahan periode.
 
 ## Alur demo singkat
 
 | Tab | Apa yang dapat dicoba |
 |---|---|
 | Simulasi | Masukkan tonase total semua komoditas dalam satu distrik, hari aktif, dan produk utama. Buka bagian posisi rencana untuk melihatnya pada grafik. |
-| Pasangan | Periksa status satu pasangan, ubah segmen atau batas pencarian, lalu unduh hasil latih dan uji. Pilih Global untuk melihat semua tingkat aktivitas sekaligus. |
+| Pasangan | Aktifkan **Hanya pasangan prioritas** untuk melihat pola yang berulang. Ubah segmen atau batas pencarian, lalu unduh hasil latih dan uji. Pilih Global untuk melihat semua tingkat aktivitas sekaligus. |
 | Riwayat | Bandingkan volume mingguan dan frekuensi kemunculan produk menurut tahun, distrik dan segmen. Unduh rincian sesuai filter. |
-| Uji model | Lihat perbandingan hasil latih dan uji. Buka pemilihan jumlah klaster untuk membandingkan 2–5 kelompok dan empat triwulan validasi. |
+| Uji model | Bandingkan **Prioritas**, **Semua aturan** dan **Wilson**. Lihat jumlah yang bertahan per triwulan, pemilihan 2–5 klaster dan perbandingan algoritma. |
 
 **Contoh padat.** Ketika kembang kol tercatat di distrik yang sedang sibuk, brokoli juga muncul pada 534 dari 569 pengamatan uji, atau **93,85%**. Pada kelompok Ringan angkanya hanya 6 dari 48, atau **12,50%**. Gunakan temuan ini untuk menentukan apa yang perlu dicek di daftar kiriman. Dua komoditas dalam satu distrik dan pekan belum tentu diangkut bersama.
 
@@ -33,11 +33,11 @@ Jika Python atau paket belum tersedia, ikuti bagian Instalasi. Aplikasi membaca 
 
 **Satuan.** Satu unit USDA setara 10.000 pon atau 4,5359237 ton metrik. Dua contoh pada aplikasi memakai tonase yang setara dengan 1.100 dan 85 unit pada notebook, dibulatkan menjadi empat desimal ton.
 
-**Cakupan simulasi.** Notebook memperagakan satu aturan prioritas tiap segmen dan menolak volume di luar rentang latih. Aplikasi memperluas pencarian ke semua produk, memberi tahu bila belum tersedia aturan, dan menandai volume di luar rentang data. Untuk volume di luar rentang, konfirmasikan langsung dengan pengirim.
+**Cakupan simulasi.** Notebook memperagakan dua rencana mingguan dan menolak volume di luar rentang latih. Aplikasi memperluas pencarian ke semua produk, memberi tahu bila belum tersedia aturan, dan menandai volume di luar rentang data. Untuk volume di luar rentang, konfirmasikan langsung dengan pengirim.
 
 ## Membaca evaluasi
 
-Tiap pengamatan mencakup satu distrik asal selama satu pekan. Model mempelajari volume aktual dan hari aktif dari 8.277 pengamatan tahun 2024–2025. Pengujian memakai 3.922 pengamatan pada 2026. Semua batas ditentukan dari data latih. Tahun 2026 belum lengkap dan pernah dianalisis pada versi awal. Sebanyak 114 dari 121 distrik uji sudah muncul saat pelatihan.
+Tiap pengamatan mencakup satu distrik asal selama satu pekan. Model mempelajari volume aktual dan hari aktif dari 8.277 pengamatan tahun 2024–2025. Pengujian memakai 3.922 pengamatan pada 2026. Pengolahan dan pemilihan aturan menggunakan data sebelum 2026. Parameter yang diuji untuk penyaringan berasal dari aturan awal atau ditetapkan sebelum membandingkan kandidat. Tahun 2026 belum lengkap dan pernah dianalisis pada versi awal. Sebanyak 114 dari 121 distrik uji sudah muncul saat pelatihan.
 
 | Ukuran | Latih | Uji 2026 | Cara membaca |
 |---|---:|---:|---|
@@ -46,7 +46,9 @@ Tiap pengamatan mencakup satu distrik asal selama satu pekan. Model mempelajari 
 
 Pemisahan kedua segmen cukup konsisten, meski sebagian pengamatan dekat batas. K-Means dengan dua klaster unggul menurut Silhouette latih dan pada tiga dari empat triwulan validasi. DBI latih terendah diperoleh empat klaster. Lima inisialisasi acak menghasilkan kesamaan kelompok yang tinggi dengan Adjusted Rand Index minimum 0,9990.
 
-Aturan A → B lolos bila sedikitnya 2% pengamatan dalam kelompok memuat keduanya (*support*), B hadir pada sedikitnya 70% pengamatan dengan A (*confidence*), dan B setidaknya 1,20 kali lebih sering hadir ketika ada A dibanding frekuensi biasanya (*lift*). Peringkat memakai selisih frekuensi bersama dengan frekuensi yang diharapkan jika A dan B independen (*leverage*). Semua ukuran dihitung ulang pada periode berikutnya menggunakan daftar aturan yang sama.
+Aturan A → B lolos bila sedikitnya 2% pengamatan dalam kelompok memuat keduanya (*support*), B hadir pada sedikitnya 70% pengamatan dengan A (*confidence*), dan B setidaknya 1,20 kali lebih sering hadir ketika ada A dibanding frekuensi biasanya (*lift*). Di dalam setiap tingkat prioritas, peringkat memakai selisih frekuensi bersama dengan frekuensi yang diharapkan jika A dan B independen (*leverage*). Semua ukuran dihitung ulang pada periode berikutnya menggunakan daftar aturan yang sama.
+
+### Pembanding awal
 
 | Kelompok | Aturan yang bertahan pada 2026 | Rata-rata yang bertahan per triwulan 2025 |
 |---|---:|---:|
@@ -54,7 +56,33 @@ Aturan A → B lolos bila sedikitnya 2% pengamatan dalam kelompok memuat keduany
 | Ringan | 10 / 15 (66,67%) | 34,45% |
 | Global | 1.575 / 1.791 (87,94%) | 78,99% |
 
-Global mempertahankan proporsi aturan tertinggi pada 2026. Segmentasi memperlihatkan perbedaan yang penting untuk pasangan tertentu. Aturan Ringan kurang stabil. Gunakan hasil untuk uji coba terbatas dan cocokkan dengan daftar kiriman aktual. Rencana mingguan bisa berbeda dari realisasi yang dipakai dalam analisis. Data ini tidak membuktikan penghematan biaya atau kesesuaian suhu penyimpanan.
+### Optimasi untuk aturan yang berulang
+
+Empat kali pengujian dilakukan pada triwulan berikutnya sepanjang 2025. Setiap putaran dimulai dengan seluruh data dari awal 2024 hingga akhir triwulan sebelumnya. Skala, klaster, kamus produk dan aturan selalu dibentuk ulang hanya dari riwayat yang tersedia. Pada setiap putaran, aturan **prioritas** wajib lolos ketiga ambang pada data latih gabungan serta sedikitnya **tiga dari empat triwulan latih terakhir**. Aturan lain tetap dapat dilihat dalam aplikasi.
+
+Perbandingan fitur menunjukkan alasan mempertahankan volume mingguan. Menggunakan rata-rata volume per hari aktif menaikkan Silhouette validasi dari 0,4963 menjadi 0,5046 pada ruang ukur yang sama, tetapi menurunkan ketahanan aturan awal Ringan dari 34,45% menjadi 19,69%. Rata-rata Silhouette Ward mencapai 0,4873 dan Gaussian Mixture 0,4161. Untuk Ward, data baru dipetakan ke pusat klaster latih terdekat. Lihat [perbandingan klaster](hasil/klaster_2025.csv).
+
+| Rata-rata ketahanan aturan tiap triwulan 2025 | Awal | Wilson | Prioritas |
+|---|---:|---:|---:|
+| Padat | 80,09% | 84,17% | **85,71%** |
+| Ringan | 34,45% | 44,19% | **44,27%** |
+| Global | 78,99% | **86,00%** | 84,04% |
+
+Wilson menggunakan batas bawah satu sisi 95% untuk support dan confidence, dengan syarat lift awal tetap berlaku. Ini penyangga terhadap sampel kecil. Pengamatan dari distrik yang berulang bisa berkorelasi. Aturan prioritas lebih sering bertahan daripada aturan awal pada keempat triwulan untuk kedua segmen. Di segmen Ringan, rata-rata cakupan prioritas 51,00% dari semua aturan, sedangkan Wilson hanya 29,19%. Lihat [hasil validasi lengkap](hasil/validasi_2025.csv).
+
+### Pengujian ulang 2026
+
+Daftar prioritas untuk evaluasi 2026 memakai empat triwulan 2025 sebagai pemeriksaan konsistensi. Daftar ini dibekukan sebelum menghitung metrik uji. Mengubah seluruh indikator kehadiran produk uji menjadi kosong dalam tes otomatis tidak mengubah pemilihan, peringkat atau hasil latih.
+
+| Kelompok | Aturan awal | Prioritas | Lolos uji dari prioritas | Proporsi | Aturan awal yang lolos uji tetapi tersisih |
+|---|---:|---:|---:|---:|---:|
+| Padat | 2.902 | 2.451 | 2.275 | 92,82% | 202 |
+| Ringan | 15 | 5 | 5 | 100% | 5 |
+| Global | 1.791 | 1.492 | 1.411 | 94,57% | 164 |
+
+**Daftar lebih pendek menukar cakupan dengan konsistensi.** Pada pekan Padat jumlah aturan yang gagal uji turun dari 425 menjadi 176. Sebanyak 202 aturan yang sebenarnya bertahan juga tersisih. Pada pekan Ringan, hanya 2, 1, 4 dan 3 dari lima aturan pilihan yang bertahan di masing-masing triwulan 2026. Hasil 5/5 pada data gabungan harus dibaca bersama variasi ini. Triwulan terakhir belum lengkap. Lihat [pengujian per periode](hasil/uji_2026.csv).
+
+**Batas penggunaan.** Ketahanan menunjukkan bagian dari daftar yang masih memenuhi ketiga syarat. Data 2026 sudah dilihat pada versi awal, sehingga masih diperlukan pengujian prospektif pada pekan baru. Konfirmasikan isi kiriman pada dokumen asli. Periksa semua rekomendasi Ringan secara manual. Belum ada bukti penghematan biaya atau kesesuaian suhu penyimpanan.
 
 ## Instalasi
 
@@ -65,6 +93,8 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe -m streamlit run streamlit_app.py --server.address 127.0.0.1
 ```
+
+Tiga berkas CSV di `hasil/` dibuat dengan `python evaluasi.py` dari salinan dataset yang disertakan. Jalankan kembali perintah itu bila cara perhitungan berubah. Aplikasi memanfaatkan tabel tersebut agar tidak perlu melatih Ward setiap dibuka. Diagram dan catatan analisis tetap dapat dihasilkan oleh notebook mandiri.
 
 Untuk membuka JupyterLab, jalankan `.\.venv\Scripts\python.exe -m jupyter lab`. Untuk memeriksa model dan dua contoh aplikasi, jalankan `.\.venv\Scripts\python.exe test_proyek.py`. Jika semua paket sudah tersedia pada Python utama, ganti `.\.venv\Scripts\python.exe` dengan `python`.
 

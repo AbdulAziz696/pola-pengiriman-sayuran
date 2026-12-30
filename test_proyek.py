@@ -4,6 +4,9 @@ from pathlib import Path
 import unittest
 
 import numpy as np
+import pandas as pd
+from threadpoolctl import threadpool_limits
+from prioritas import tag_rules
 from streamlit.testing.v1 import AppTest
 
 import engine
@@ -71,8 +74,53 @@ class ModelTests(unittest.TestCase):
         self.assertGreater(ari, .999)
 
 
+    def test_05_prioritas_tiga_dari_empat(self):
+        for seg, count, passed in [("Padat", 2451, 2275), ("Ringan", 5, 5), ("Global", 1492, 1411)]:
+            frame = self.model.pairs[seg]
+            self.assertTrue(frame.konsisten.equals(frame.triwulan_lolos.ge(3)))
+            self.assertEqual(int(frame.konsisten.sum()), count)
+            self.assertEqual(int((frame.konsisten & frame.lolos).sum()), passed)
+        self.assertEqual(self.model.candidates("Padat", "Cauliflower").iloc[0].triwulan_lolos, 4)
+        light = self.model.candidates("Ringan", "Tomatoes, Cherry").iloc[0]
+        self.assertEqual(light.triwulan_lolos, 1)
+        self.assertFalse(light.konsisten)
+        # Aturan prioritas harus muncul lebih dulu meskipun leverage awal lebih rendah.
+        self.assertEqual(self.model.candidates("Ringan", "Carrots").iloc[0].B, "Cabbage")
+
+    def test_06_tidak_memilih_dari_data_uji(self):
+        week = self.model.weekly
+        train = week.loc[week.masa.eq("Latih")]
+        test = week.loc[week.masa.eq("Uji")]
+        changed = self.model.products.copy()
+        changed.loc[test.index, :] = False
+        with threadpool_limits(limits=1):
+            mutated = engine.evaluate_rules(changed, train, test)
+        for seg, old in self.model.pairs.items():
+            fields = [c for c in old.columns if not c.endswith("_uji") and c != "lolos"]
+            pd.testing.assert_frame_equal(old[fields], mutated[seg][fields])
+            self.assertFalse(mutated[seg].lolos.any())
+
+    def test_07_batas_dan_triwulan_kosong(self):
+        # Dua pasangan, masing-masing muncul dalam tiga dan dua triwulan.
+        dates = pd.date_range("2025-01-01", periods=4, freq="QS")
+        idx = pd.MultiIndex.from_product([["A"], dates, range(10)],
+                                         names=["district", engine.WEEK, "baris"])
+        table = pd.DataFrame(False, index=idx, columns=["X", "Y", "Z"])
+        for start in (0, 10, 20):
+            table.iloc[start:start+2, :2] = True
+        table.iloc[0:2, 2] = True
+        table.iloc[10:12, 2] = True
+        rules = pd.DataFrame({"A":["X","Z"], "B":["Y","Y"], "nAB":[6,4],
+                              "nA":[6,4], "lift":[6.,6.]})
+        out = tag_rules(rules, table)
+        self.assertEqual(out.triwulan_lolos.tolist(), [3,2])
+        self.assertEqual(out.konsisten.tolist(), [True, False])
+        # Jika satu triwulan hilang, penyebut tetap empat.
+        self.assertFalse(tag_rules(rules, table.iloc[10:]).konsisten.any())
+
+
 class DashboardTests(unittest.TestCase):
-    def test_05_simulasi(self):
+    def test_08_simulasi(self):
         app = AppTest.from_file(str(FOLDER / "streamlit_app.py"), default_timeout=50).run()
         self.assertFalse(app.exception)
         self.assertEqual(app.metric[0].value, "93,85%")

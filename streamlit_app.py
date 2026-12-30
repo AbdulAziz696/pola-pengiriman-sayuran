@@ -7,6 +7,7 @@ import pandas as pd
 import streamlit as st
 
 import engine as dm
+import prioritas
 
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "Dataset" / "volume_usda.csv.gz"
@@ -83,7 +84,7 @@ def example(dense):
 
 
 def jump(seg, product):
-    st.session_state.update(page=TABS[1], scope=None, group=seg, product=product, status="Semua",
+    st.session_state.update(page=TABS[1], scope=None, group=seg, product=product, status="Semua", priority=False,
                             min_conf=70, min_sup=2, min_lift=1.2)
 
 
@@ -96,6 +97,12 @@ def failure(r):
     if r.lift_uji < dm.LIFT:
         missed.append("lift di bawah 1,20")
     return ", ".join(missed)
+
+
+def priority_badge(r):
+    label = "Prioritas" if r.konsisten else "Pantau"
+    st.badge(f"{label} · {int(r.triwulan_lolos)}/4 triwulan 2025", color="blue" if r.konsisten else "orange",
+             icon=":material/date_range:")
 
 
 def overview(r):
@@ -152,8 +159,7 @@ def simulate(model):
         units = float(volume) / dm.TONS
         st.caption(f"Setara {num(units, 6 if units < .001 else 4).rstrip('0').rstrip(',')} unit USDA. Satu unit = 10.000 pon.")
     seg = model.predict(units, days)
-    matches = model.pairs[seg]
-    matches = matches.loc[matches.A.eq(item)]
+    matches = model.candidates(seg, item)
     train = model.weekly.loc[model.weekly.masa == "Latih"]
     usual = train.loc[train.segmen == seg]
     nearby = [d for d in (days - 1, days + 1)
@@ -168,8 +174,10 @@ def simulate(model):
     with result, st.container(border=True, gap="xsmall", height="stretch"):
         with st.container(horizontal=True, gap="small", vertical_alignment="center"):
             st.badge(f"Segmen {seg}", icon=":material/local_shipping:", color="green")
-            st.caption("Hasil uji · 2026")
-        if not train.volume.min() <= units <= train.volume.max():
+            if not matches.empty:
+                priority_badge(matches.iloc[0])
+        extrapolation = not train.volume.min() <= units <= train.volume.max()
+        if extrapolation:
             st.warning("Volume di luar rentang latih. Konfirmasikan langsung dengan pengirim.")
         if matches.empty:
             st.subheader("Belum ada pasangan yang memenuhi syarat", anchor=False)
@@ -182,15 +190,21 @@ def simulate(model):
         else:
             r = matches.iloc[0]
             st.subheader(f"{short(item)} → {short(r.B)}", anchor=False)
-            st.markdown(f"Dari **{num(r.nA_uji)}** distrik–pekan dengan {short(item).lower()}, "
+            st.markdown(f"Pada 2026, dari **{num(r.nA_uji)}** distrik–pekan dengan {short(item).lower()}, "
                         f"**{num(r.nAB_uji)}** juga mencatat {short(r.B).lower()}.")
             overview(r)
-            if r.lolos:
+            # Kebijakan tindakan ditentukan dari bukti latih dan rencana, tanpa memilih ulang dari uji.
+            if not r.konsisten:
+                st.warning("Tunda penggunaan rutin. Pola ini belum memenuhi syarat di tiga triwulan latih.",
+                           icon=":material/info:")
+            elif seg == "Ringan":
+                st.info("Periksa secara manual. Pola pada pekan ringan sering berubah antartriwulan.",
+                        icon=":material/manage_search:")
+            elif not extrapolation:
                 st.success(f"Cek jadwal {short(r.B).lower()} di daftar pengiriman sebelum mengalokasikan ruang.",
                            icon=":material/task_alt:")
-            else:
-                st.warning(f"Tunda penggunaan aturan ini. Pada data uji, {failure(r)}.",
-                           icon=":material/info:")
+            if not r.lolos:
+                st.caption(f":orange[Hasil uji 2026] · {failure(r)}. Pastikan isi kiriman secara langsung.")
             st.markdown("**Frekuensi pasangan saat produk utama tercatat**")
             compare_chart(model, item, r.B, seg)
             st.button(f"Lihat semua pasangan ({num(len(matches))})", on_click=jump, args=(seg, item),
@@ -223,15 +237,18 @@ def simulate(model):
         st.caption("Titik lingkaran mewakili sampel 1.600 distrik–pekan latih. Titik yang bertumpuk "
                    "membentuk warna lebih pekat.")
         st.write("K-Means menentukan segmen dari total volume dan jumlah hari aktif. "
-                 "Apriori mencari pasangan dalam segmen itu. Urutan mengikuti leverage data latih, "
-                 "yaitu selisih frekuensi bersama dari yang diperkirakan jika kedua produk independen.")
+                 "Apriori mencari pasangan dalam setiap segmen. Prioritas berarti aturan lolos pada seluruh "
+                 "data latih gabungan dan setidaknya tiga dari empat triwulan terakhir tahun 2025. "
+                 "Di setiap tingkat, pasangan diurutkan menurut leverage latih. Leverage menunjukkan "
+                 "selisih antara frekuensi bersama dan perkiraan jika keduanya saling bebas. "
+                 "Hasil 2026 hanya untuk mengevaluasi pilihan tersebut.")
         st.write("Data historis memakai realisasi satu pekan penuh. Masukan Anda berupa perkiraan sehingga "
                  "segmen bisa berubah. Angka yang tampil adalah frekuensi historis kelompok, bukan "
                  "probabilitas untuk satu truk atau bukti bahwa kedua komoditas boleh dimuat bersama.")
 
 
 def reset_filters():
-    st.session_state.update(group="Padat", scope=None, product="Semua", status="Semua", min_conf=70,
+    st.session_state.update(group="Padat", scope=None, product="Semua", status="Semua", priority=False, min_conf=70,
                             min_sup=2, min_lift=1.2)
 
 
@@ -239,8 +256,8 @@ def explore_pairs(model):
     with st.container(horizontal=True, vertical_alignment="center"):
         st.subheader("Pasangan komoditas", anchor=False, width="stretch")
         st.button("Atur ulang", on_click=reset_filters, icon=":material/restart_alt:", key="clear")
-    st.caption("Mulai dari produk utama, lalu lihat produk yang sering muncul bersamanya. "
-               "Urutan mengikuti kekuatan hubungan pada data latih (leverage).")
+    st.caption("Prioritas berarti aturan memenuhi ketiga batas pada minimal tiga dari empat triwulan 2025. "
+               "Angka 2026 menunjukkan hasil pengujian terpisah.")
     with st.grid(3, min_column_width=220):
         group = st.selectbox("Kelompok", dm.SEGMENTS, key="group", persist_state="session",
                              help="Global mencakup semua distrik–pekan tanpa segmentasi.")
@@ -251,6 +268,7 @@ def explore_pairs(model):
         product = st.selectbox("Produk utama", opts, format_func=full, key="product", persist_state="session")
         status = st.selectbox("Hasil uji 2026", ["Semua", "Tetap lolos", "Perlu ditinjau"],
                               key="status", persist_state="session")
+    only_priority = st.toggle("Hanya pasangan prioritas", key="priority", persist_state="session")
     with st.expander("Perketat batas pada data latih", icon=":material/tune:"):
         st.caption("Filter ini hanya menyaring hasil. Ambang pengujian tetap 2%, 70% dan 1,20.")
         with st.grid(3, min_column_width=190):
@@ -258,6 +276,9 @@ def explore_pairs(model):
             conf = st.slider("Confidence minimum (%)", 70, 100, key="min_conf", persist_state="session")
             lift = st.slider("Lift minimum", 1.2, 25.0, step=.1, key="min_lift", persist_state="session")
     filtered = rules.loc[rules.support.ge(sup/100) & rules.confidence.ge(conf/100) & rules.lift.ge(lift)]
+    if only_priority:
+        filtered = filtered.loc[filtered.konsisten]
+    filtered = filtered.sort_values("konsisten", ascending=False, kind="stable")
     if product != "Semua":
         filtered = filtered.loc[filtered.A.eq(product)]
     if status != "Semua":
@@ -265,7 +286,7 @@ def explore_pairs(model):
     if filtered.empty:
         st.info("Tidak ada pasangan yang sesuai. Longgarkan filter atau pilih Atur ulang.")
         return
-    st.markdown(f"**{num(len(filtered))} pasangan** · {num(filtered.lolos.sum())} tetap lolos pada 2026")
+    st.markdown(f"**{num(len(filtered))} pasangan** · {num(filtered.konsisten.sum())} prioritas · {num(filtered.lolos.sum())} lolos uji 2026")
     # Pilihan detail terpisah dari pengurutan tabel, sehingga tetap jelas di ponsel.
     names = {i: f"{short(a)} → {short(b)}" for i, a, b in zip(filtered.index, filtered.A, filtered.B)}
     choices = list(names)
@@ -277,7 +298,9 @@ def explore_pairs(model):
     r = filtered.loc[selected]
     left, right = st.columns([.52, .48])
     with left, st.container(border=True, height="stretch"):
-        st.markdown(f"**Hasil uji 2026 · {group}**")
+        with st.container(horizontal=True, vertical_alignment="center"):
+            st.markdown(f"**Hasil uji 2026 · {group}**")
+            priority_badge(r)
         overview(r)
         if r.lolos:
             st.badge("Tetap lolos", color="green", icon=":material/check_circle:")
@@ -300,11 +323,12 @@ def explore_pairs(model):
         st.caption("Total menghitung semua distrik–pekan. Tanda pisah berarti frekuensi tidak dapat dihitung.")
     st.markdown("**Daftar pasangan · hasil uji 2026**")
     table = pd.DataFrame({"Utama":filtered.A.map(short), "Pasangan":filtered.B.map(short),
+                          "Triwulan 2025":filtered.triwulan_lolos.astype(str) + "/4",
                           "Bersama":filtered.nAB_uji, "Confidence":100*filtered.confidence_uji,
                           "Support":100*filtered.support_uji, "Lift":filtered.lift_uji,
                           "Status":filtered.lolos.map({True:"Tetap lolos", False:"Perlu ditinjau"})})
     st.dataframe(table, hide_index=True, height=min(355, 38 + 35*len(table)),
-                 alt="Semua pasangan hasil pencarian, urut menurut leverage latih.",
+                 alt="Semua pasangan hasil pencarian, urut menurut prioritas dan leverage latih.",
                  column_config={c:st.column_config.NumberColumn(format="%.2f%%")
                                 for c in ("Support","Confidence")} |
                                {"Lift":st.column_config.NumberColumn(format="%.2f×")})
@@ -393,16 +417,29 @@ def diagnostics(model, signature):
                   help="Adjusted Rand Index mengukur kesamaan kelompok ketika inisialisasi diubah. Nilai 1 berarti sama.")
     st.markdown(f"Silhouette turun **{num(train.silhouette-model.test['silhouette'], 4)}**. "
                 "Pemisahan dua kelompok cukup konsisten, tetapi beberapa aturan produk berubah antarperiode.")
+    focus = st.segmented_control("Daftar aturan", ["Prioritas", "Semua aturan", "Wilson"],
+                                 default="Prioritas", key="rule_view", persist_state="session")
+    method = {"Prioritas": "konsisten", "Wilson": "wilson"}.get(focus, "awal")
+    if method == "konsisten":
+        st.caption("Prioritas memakai aturan yang lolos pada sedikitnya tiga dari empat triwulan latih terakhir.")
+    elif method == "wilson":
+        st.caption("Pembanding Wilson memakai batas bawah support dan confidence untuk membatasi aturan yang jarang muncul.")
+    else:
+        st.caption("Semua aturan yang lolos saat pelatihan dengan batas 2%, 70% dan 1,20.")
+    plot = k2[["triwulan"]].copy()
+    for seg in dm.SEGMENTS:
+        plot[seg] = k2[seg if method == "awal" else f"{seg}_{method}"]
     a, b = st.columns(2)
     with a, st.container(border=True, height="stretch"):
         st.markdown("**Aturan yang tetap lolos pada 2026**")
         for seg, df in model.pairs.items():
-            ratio = float(df.lolos.mean())
-            st.progress(ratio, text=f"{seg}  ·  **{pct(ratio)}**  ({num(df.lolos.sum())} dari {num(len(df))})")
-        st.caption("Global memakai seluruh distrik–pekan. Jumlah dan isi aturan awal berbeda di tiap kelompok.")
+            pool = df if method == "awal" else df.loc[df[method]]
+            ratio = float(pool.lolos.mean()) if len(pool) else 0.0
+            st.progress(ratio, text=f"{seg}  ·  **{pct(ratio, 2)}**  ({num(pool.lolos.sum())} dari {num(len(pool))})")
+        st.caption("Global menggabungkan semua tingkat aktivitas. Setiap daftar memiliki jumlah aturan berbeda.")
     with b, st.container(border=True, height="stretch"):
         st.markdown("**Ketahanan aturan per triwulan 2025**")
-        long = k2.melt(id_vars=["triwulan"], value_vars=list(dm.SEGMENTS),
+        long = plot.melt(id_vars=["triwulan"], value_vars=list(dm.SEGMENTS),
                        var_name="segmen", value_name="proporsi")
         trend = cast(alt.Chart, alt.Chart(long).mark_bar(cornerRadiusEnd=3)).encode(
             xOffset=alt.XOffset("segmen:N", sort=list(dm.SEGMENTS)),
@@ -415,10 +452,52 @@ def diagnostics(model, signature):
                      alt.Tooltip("proporsi:Q", format=".2%", title="Lolos")])
         st.altair_chart(trend.properties(height=218), width="stretch",
                         alt="Proporsi aturan yang tetap lolos pada setiap triwulan validasi 2025.")
-        st.caption(f"Rata-rata Padat {pct(k2.Padat.mean())}, Ringan {pct(k2.Ringan.mean())}, "
-                   f"Global {pct(k2.Global.mean())}.")
-    st.info("Utamakan pengecekan manual untuk segmen Ringan. Uji coba terbatas pada segmen Padat "
-            "tetap memerlukan konfirmasi jadwal pengiriman.", icon=":material/fact_check:")
+        st.caption(f"Rata-rata Padat {pct(plot.Padat.mean())}, Ringan {pct(plot.Ringan.mean())}, "
+                   f"Global {pct(plot.Global.mean())}.")
+    st.info("Lima aturan prioritas Ringan lolos pada gabungan data 2026, tetapi hanya satu yang lolos "
+            "pada triwulan kedua. Tetap periksa daftar kiriman secara manual.", icon=":material/fact_check:")
+    with st.expander("Dampak penyaringan dan jumlah aturan yang tersisa"):
+        st.write("Penyaringan mengurangi jumlah saran. Persentase kelulusan yang lebih tinggi berlaku "
+                 "hanya untuk aturan yang tersisa. Sebagian aturan berguna ikut tersisih.")
+        result = pd.read_csv(ROOT / "hasil" / "uji_2026.csv")
+        subset = result.loc[result.metode.eq(method)]
+        annual = subset.loc[subset.periode.eq("2026")].copy()
+        table = annual[["kelompok", "awal", "dipilih", "bertahan", "produk"]].copy()
+        table.columns = ["Kelompok", "Aturan awal", "Dipilih", "Lolos uji", "Produk utama"]
+        table["Cakupan"] = annual.cakupan.map(lambda x: pct(x, 2))
+        st.dataframe(table, hide_index=True, alt="Jumlah aturan pilihan dibandingkan jumlah aturan awal.")
+        st.markdown("**Jumlah yang bertahan tiap triwulan 2026**")
+        quarterly = subset.loc[subset.periode.ne("2026")].copy()
+        quarterly["periode"] = "T" + quarterly.periode.str[-1]
+        quarterly["lolos"] = quarterly.bertahan.map(num) + " / " + quarterly.dipilih.map(num)
+        st.dataframe(quarterly.pivot(index="periode", columns="kelompok", values="lolos")
+                     .rename_axis("Triwulan").reset_index(), hide_index=True,
+                     alt="Jumlah aturan yang bertahan dari daftar tetap tiap triwulan 2026.")
+        st.caption("T4 berakhir pada 15 Desember. Tidak ada pelatihan ulang selama pengujian ini.")
+        download(result, "Unduh perbandingan 2026", "evaluasi_2026")
+    with st.expander("Mengapa memakai volume mingguan dan aturan prioritas?"):
+        clusters = pd.read_csv(ROOT / "hasil" / "klaster_2025.csv")
+        clusters["gap"] = (clusters.silhouette_latih - clusters.silhouette).abs()
+        summary = clusters.groupby("model")[["silhouette", "dbi", "gap"]].mean().sort_values(
+            "silhouette", ascending=False).reset_index()
+        summary.columns = ["Model", "Silhouette", "DBI", "Selisih absolut"]
+        st.dataframe(summary.round(4), hide_index=True, alt="Rata-rata dari empat triwulan validasi 2025.")
+        st.write("K-Means harian memisahkan kelompok sedikit lebih baik. Namun, sebelum penyaringan, "
+                 "rata-rata aturan Ringan yang bertahan turun dari 34,45% menjadi 19,69%. "
+                 "Volume mingguan memberikan hasil yang lebih konsisten untuk pasangan produk.")
+        st.caption("Semua pemisahan diukur pada skala volume mingguan dan hari aktif yang sama. "
+                   "Ward memakai pusat kelompok terdekat untuk data baru. Selisih absolut membandingkan "
+                   "Silhouette latih dan validasi. Semua angka di tabel ini berasal dari periode sebelum 2026.")
+        valid = pd.read_csv(ROOT / "hasil" / "validasi_2025.csv")
+        by_method = valid.loc[valid.fitur.eq("Mingguan")].groupby(
+            ["metode", "kelompok"]).proporsi.mean().unstack()
+        by_method.index = by_method.index.map({"awal":"Semua", "konsisten":"Prioritas", "wilson":"Wilson"})
+        st.markdown("**Rata-rata aturan yang bertahan per triwulan 2025**")
+        st.dataframe(by_method.map(lambda x: pct(x, 2)).rename_axis("Daftar").reset_index(),
+                     hide_index=True, alt="Perbandingan tiga cara memilih aturan pada data 2025.")
+        st.caption("Prioritas memberi hasil terbaik untuk Padat dan Ringan. Wilson unggul pada Global. "
+                   "Nilai ini mengukur ketahanan aturan, bukan akurasi prediksi.")
+        download(valid, "Unduh perbandingan metode", "metode_2025")
     with st.expander("Pemilihan jumlah klaster dan uji waktu"):
         st.write("K-Means membandingkan 2–5 klaster dengan 20 inisialisasi per kandidat. "
                  "Kriteria utama adalah Silhouette latih tertinggi. Dua klaster menang pada tiga "
@@ -454,7 +533,8 @@ def main():
     if not DATA.exists():
         st.error("Letakkan volume_usda.csv.gz di folder Dataset atau di samping streamlit_app.py, lalu muat ulang halaman.")
         return
-    signature = (DATA.stat().st_size, DATA.stat().st_mtime_ns, Path(dm.__file__).stat().st_mtime_ns)
+    signature = (DATA.stat().st_size, DATA.stat().st_mtime_ns, Path(dm.__file__).stat().st_mtime_ns,
+                 Path(prioritas.__file__).stat().st_mtime_ns)
     try:
         model = load_analysis(signature)
     except (ValueError, OSError, KeyError) as error:

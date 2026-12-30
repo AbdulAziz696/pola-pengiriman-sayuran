@@ -9,6 +9,8 @@ from sklearn.metrics import adjusted_rand_score, davies_bouldin_score, silhouett
 from sklearn.preprocessing import StandardScaler
 from threadpoolctl import threadpool_limits
 
+from prioritas import tag_rules
+
 WEEK = "tuesday_week_ending"
 KEY = ["district", WEEK]
 FEATURES = ["log_volume", "hari"]
@@ -84,6 +86,8 @@ def rules(train, test):
     base["A"], base["B"] = cols[i], cols[j]
     frozen = base.loc[passes(base)].sort_values(
         ["leverage", "confidence", "A", "B"], ascending=[False, False, True, True])
+    # Bekukan penanda prioritas tanpa melihat satu pun nilai uji.
+    frozen = tag_rules(frozen, train)
     # Periode berikut hanya digunakan untuk mengukur ulang aturan yang dibekukan.
     ev = summarize(cooccurrence(test[cols]), i[frozen.index], j[frozen.index], len(test))
     out = pd.concat([frozen.reset_index(drop=True), ev.add_suffix("_uji")], axis=1)
@@ -108,6 +112,12 @@ class Analysis:
             raise ValueError("Isi volume positif dan pilih 1 sampai 7 hari aktif.")
         x = self.scaler.transform(pd.DataFrame([[np.log1p(volume), days]], columns=FEATURES))
         return self.names[self.model.predict(x)[0]]
+
+    def candidates(self, segment: str, product: str) -> pd.DataFrame:
+        """Urutan utama memakai konsistensi historis, kemudian leverage latih."""
+        pool = self.pairs[segment]
+        return pool.loc[pool.A.eq(product)].sort_values(
+            "konsisten", ascending=False, kind="stable")
 
     def compare(self, a: str, b: str):
         """Bandingkan juga saat pasangan tidak lulus ambang di segmen lain."""
@@ -184,5 +194,13 @@ def validate(analysis: Analysis):
                     test["segmen"] = [names[i] for i in labels]
                     for seg, frame in evaluate_rules(analysis.products, train, test).items():
                         row[seg] = float(frame.lolos.mean())
+                        row[f"{seg}_n"] = len(frame)
+                        row[f"{seg}_bertahan"] = int(frame.lolos.sum())
+                        for method in ("wilson", "konsisten"):
+                            selected = frame.loc[frame[method]]
+                            prefix = f"{seg}_{method}"
+                            row[prefix] = float(selected.lolos.mean())
+                            row[f"{prefix}_n"] = len(selected)
+                            row[f"{prefix}_bertahan"] = int(selected.lolos.sum())
                 rows.append(row)
     return pd.DataFrame(rows), min(ari)
