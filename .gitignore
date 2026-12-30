@@ -1,0 +1,43 @@
+# Lingkungan Python, cache Jupyter, dan hasil pengujian lokal
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.cache/
+.coverage
+htmlcov/
+build/
+dist/
+*.egg-info/
+*.log
+
+# Konfigurasi rahasia. Tema Streamlit tetap masuk Git.
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+*.pem
+*.key
+
+# Editor, sistem operasi, dan berkas sementara Office
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+~$*
+*.tmp
+*.zip
+
+# Versi lama di folder kerja. Dataset final berada di Dataset/.
+/volume_usda.csv.gz
+/analisis.ipynb
+/02_Pola_Pengiriman_Sayuran.pptx
+/02_Pola_Pengiriman_Sayuran_3D_360.pptx
+/02_Pola_Pengiriman_Sayuran_3D_360_Interaktif.pptx
+/02_Pola_Pengiriman_Sayuran_Visual_Morph.pptx
